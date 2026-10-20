@@ -45,7 +45,7 @@ T2I-CompBench++ 官方评测器，每类 300 条提示词、每提示词 1 张�
 | `docs/results/_work/run_lcar_twaxis.py` | 半径 × 时间双轴扫描（论文时间谱一组实验） |
 | `configs/` | 实验配置；配置之间以 `exec()` 链式继承（改基类会带动所有派生配置） |
 | `tools/` `scripts/` `train_scripts/` `app/` | 数据准备、评测、训练入口（`train_scripts/train.py`）、Gradio demo |
-| `docs/` `docs/results/` `docs/reports/` | 运行说明、逐提示词结果、配对检验、人工标注、效率实测、机制可视化素材 |
+| `docs/` `docs/results/` | 运行说明、逐提示词结果、配对检验、人工标注、效率实测、机制可视化素材 |
 
 ## 4. 复现
 
