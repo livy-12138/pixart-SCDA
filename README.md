@@ -85,6 +85,10 @@ T2I-CompBench++ 官方评测器，每类 300 条提示词、每提示词 1 张�
 
 向长幸，黄天云. T5 扩散 Transformer 中属性绑定的作用域解耦与时空门控. 中国图象图形学报（审稿中）.
 
+## AI 使用声明
+
+本仓库与对应论文中人工智能工具的使用范围见 [`AI_USAGE.md`](AI_USAGE.md)。
+
 ## 许可
 
 本仓库是 [PixArt-α](https://github.com/PixArt-alpha/PixArt-alpha) 的研究分支，基线版本 `cac2fd3b4544cf7620d8fbbf8b19d97ffcb85892`，继承 **Apache-2.0** 许可（见 [`LICENSE`](LICENSE)）。
