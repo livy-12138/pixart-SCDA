@@ -7,6 +7,7 @@
 > **关于仓库名**：本仓库最早是早期 **TP-SCDA**（semantic-conditioned token-pair adaptation）线的实现与实验记录，那条线是**负结果**（八类指标与冻结基线持平），并暴露了两个实现缺陷。当前论文的工作是在**修复这些缺陷之后**完成的。旧版 README 已归档到 [`docs/legacy/`](docs/legacy/README_2026-09-30_TP-SCDA-negative.md)，负结果与缺陷记录完整保留在 [`docs/results/`](docs/results)。
 
 ---
+# 建议去看另一个分支下写的Gradio，交互性和可视化做的更好一点
 
 ## 1. 方法要点
 
