@@ -38,7 +38,8 @@ T2I-CompBench++ 官方评测器，每类 300 条提示词、每提示词 1 张�
 
 | 路径 | 作用 |
 |---|---|
-| `diffusion/model/nets/lcar.py` | 半径渐变 + 锚点空间门控（LCAR） |
+| `diffusion/model/nets/lcar.py` | 半径渐变 + 锚点空间门控（LCAR） |  "注意，半径渐变的作用类似controlNet，需要真实的锚点才能稳定的控制，直接计算锚点或者用探针目前没有做出特别好的效果"
+半径渐变后续需要使用带有位置标注的文生图数据集训练新的模型来缓解现在探针方法的问题，或者使用类似yolo的识别模型进行一次锚点位置和半径的判断。目前还未完善。
 | `diffusion/model/nets/PixArt_blocks.py` | 交叉注意力改写入口与各替换模式；含 ISSUE-011 的 key-padding mask 修复 |
 | `diffusion/model/nets/PixArt.py` | 模型主体、条件注入与门控挂钩 |
 | `docs/results/_work/gen_compbench.py` | 生成 + 评测驱动（类别以命令行参数传入；随机种子按图像身份确定性派生） |
