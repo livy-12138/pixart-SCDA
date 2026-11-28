@@ -9,8 +9,15 @@ from multiprocessing import JoinableQueue, Process
 import numpy as np
 import torch
 import torch.distributed as dist
-from mmcv import Config
-from mmcv.runner import get_dist_info
+try:
+    from mmcv import Config
+except ImportError:
+    from mmengine import Config
+try:
+    from mmcv.runner import get_dist_info
+except ImportError:
+    def get_dist_info():
+        return (dist.get_rank(), dist.get_world_size()) if dist.is_available() and dist.is_initialized() else (0, 1)
 
 from diffusion.utils.logger import get_root_logger
 

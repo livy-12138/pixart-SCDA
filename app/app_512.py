@@ -18,11 +18,8 @@ from diffusion.model.utils import resize_and_crop_img
 from diffusion.sa_solver_diffusers import SASolverScheduler
 
 
-DESCRIPTION = """![Logo](https://raw.githubusercontent.com/PixArt-alpha/PixArt-alpha.github.io/master/static/images/logo.png)
-        # PixArt-Alpha 512px
-        #### [PixArt-Alpha 512px](https://github.com/PixArt-alpha/PixArt-alpha) is a transformer-based text-to-image diffusion system trained on text embeddings from T5. This demo uses the [PixArt-alpha/PixArt-XL-2-512x512](https://huggingface.co/PixArt-alpha/PixArt-XL-2-512x512) checkpoint.
-        #### English prompts ONLY; 提示词仅限英文
-        Don't want to queue? Try [OpenXLab](https://openxlab.org.cn/apps/detail/PixArt-alpha/PixArt-alpha) or [Google Colab Demo](https://colab.research.google.com/drive/1jZ5UZXk7tcpTfVwnX33dDuefNMcnW9ME?usp=sharing).
+DESCRIPTION = """# PixArt-Alpha 512
+        使用 PixArt-XL-2-512x512 的文本生成图像演示。支持英文提示词、DPM-Solver 和 SA-Solver。
         """
 if not torch.cuda.is_available():
     DESCRIPTION += "\n<p>Running on CPU 🥶 This demo does not work on CPU.</p>"
@@ -33,6 +30,15 @@ MAX_IMAGE_SIZE = int(os.getenv("MAX_IMAGE_SIZE", "1024"))
 USE_TORCH_COMPILE = os.getenv("USE_TORCH_COMPILE", "0") == "1"
 ENABLE_CPU_OFFLOAD = os.getenv("ENABLE_CPU_OFFLOAD", "0") == "1"
 PORT = int(os.getenv("DEMO_PORT", "15432"))
+# Use the local Diffusers-format checkpoint by default; override with
+# PIXART_MODEL_PATH when the weights live elsewhere.
+MODEL_PATH = os.getenv(
+    "PIXART_MODEL_PATH",
+    str(current_file_path.parent.parent / "models" / "PixArt-XL-2-512x512"),
+)
+GRADIO_SHARE = os.getenv("GRADIO_SHARE", "1") == "1"
+GRADIO_DEBUG = os.getenv("GRADIO_DEBUG", "0") == "1"
+WEBP_QUALITY = int(os.getenv("WEBP_QUALITY", "85"))
 
 device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
@@ -108,10 +114,10 @@ def apply_style(style_name: str, positive: str, negative: str = "") -> Tuple[str
 
 if torch.cuda.is_available():
     pipe = PixArtAlphaPipeline.from_pretrained(
-        "PixArt-alpha/PixArt-XL-2-512x512",
+        MODEL_PATH,
         torch_dtype=torch.float16,
-        variant="fp16",
         use_safetensors=True,
+        local_files_only=True,
     )
 
     if os.getenv('CONSISTENCY_DECODER', False):
@@ -124,8 +130,11 @@ if torch.cuda.is_available():
         pipe.to(device)
         print("Loaded on Device!")
 
-    # speed-up T5
-    pipe.text_encoder.to_bettertransformer()
+    # speed-up T5 (optional; BetterTransformer support varies by device)
+    try:
+        pipe.text_encoder.to_bettertransformer()
+    except Exception as exc:
+        print(f"BetterTransformer unavailable, using eager T5: {exc}")
 
     if USE_TORCH_COMPILE:
         pipe.transformer = torch.compile(pipe.transformer, mode="reduce-overhead", fullgraph=True)
@@ -140,11 +149,11 @@ def prepare_prompt_hw(height, width, ratios):
 
 
 def save_image(img):
-    unique_name = f'{str(uuid.uuid4())}.png'
+    unique_name = f'{str(uuid.uuid4())}.webp'
     save_path = os.path.join(f'output/online_demo_img512/{datetime.now().date()}')
     os.makedirs(save_path, exist_ok=True)
     unique_name = os.path.join(save_path, unique_name)
-    img.save(unique_name)
+    img.save(unique_name, format="WEBP", quality=WEBP_QUALITY, method=4)
     return unique_name
 
 
@@ -179,11 +188,11 @@ def generate(
         progress=gr.Progress(track_tqdm=True),
 ):
     seed = int(randomize_seed_fn(seed, randomize_seed))
-    generator = torch.Generator().manual_seed(seed)
+    generator = torch.Generator(device=device).manual_seed(seed)
 
     if schedule == 'DPM-Solver':
         if not isinstance(pipe.scheduler, DPMSolverMultistepScheduler):
-            pipe.scheduler = DPMSolverMultistepScheduler()
+            pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
         num_inference_steps = dpms_inference_steps
         guidance_scale = dpms_guidance_scale
     elif schedule == "SA-Solver":
@@ -251,7 +260,7 @@ with gr.Blocks(css="scripts/style.css") as demo:
                 container=False,
             )
             run_button = gr.Button("Run", scale=0)
-        result = gr.Gallery(label="Result", columns=NUM_IMAGES_PER_PROMPT, show_label=False)
+        result = gr.Gallery(label="Generated images", columns=NUM_IMAGES_PER_PROMPT, show_label=False, format="webp")
     with gr.Accordion("Advanced options", open=False):
         with gr.Row():
             use_negative_prompt = gr.Checkbox(label="Use negative prompt", value=False, visible=False)
@@ -374,4 +383,6 @@ with gr.Blocks(css="scripts/style.css") as demo:
     )
 
 if __name__ == "__main__":
-    demo.queue(max_size=20).launch(server_name="0.0.0.0", server_port=PORT, debug=True)
+    demo.queue(max_size=20, default_concurrency_limit=1).launch(
+        server_name="0.0.0.0", server_port=PORT, share=GRADIO_SHARE, debug=GRADIO_DEBUG
+    )

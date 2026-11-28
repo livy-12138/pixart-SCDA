@@ -1,9 +1,22 @@
 import math
 
-from mmcv import Config
-from mmcv.runner import build_optimizer as mm_build_optimizer, OPTIMIZER_BUILDERS, DefaultOptimizerConstructor, \
-    OPTIMIZERS
-from mmcv.utils import _BatchNorm, _InstanceNorm
+try:
+    from mmcv import Config
+    from mmcv.runner import build_optimizer as mm_build_optimizer, OPTIMIZER_BUILDERS, DefaultOptimizerConstructor, OPTIMIZERS
+except ImportError:
+    from mmengine import Config
+    mm_build_optimizer = None
+    class _Registry:
+        def register_module(self): return lambda cls: cls
+    OPTIMIZER_BUILDERS = _Registry(); OPTIMIZERS = _Registry()
+    class DefaultOptimizerConstructor:
+        def __init__(self, optimizer_cfg, paramwise_cfg=None):
+            self.base_lr = optimizer_cfg.get('lr', 1e-4); self.base_wd = optimizer_cfg.get('weight_decay', 0.0); self.paramwise_cfg = paramwise_cfg or {}
+try:
+    from mmcv.utils import _BatchNorm, _InstanceNorm
+except ImportError:
+    from torch.nn.modules.batchnorm import _BatchNorm
+    from torch.nn.modules.instancenorm import _InstanceNorm
 from torch.nn import GroupNorm, LayerNorm
 
 from .logger import get_root_logger
@@ -128,6 +141,9 @@ def build_optimizer(model, optimizer_cfg):
 
     if hasattr(model, 'module'):
         model = model.module
+    if mm_build_optimizer is None:
+        params = [p for p in model.parameters() if p.requires_grad]
+        return torch.optim.AdamW(params, lr=optimizer_cfg.get('lr', 1e-4), weight_decay=optimizer_cfg.get('weight_decay', 0.0), eps=optimizer_cfg.get('eps', 1e-8))
     # set optimizer constructor
     optimizer_cfg.setdefault('constructor', 'MyOptimizerConstructor')
     # parameter-wise setting: cancel weight decay for some specific modules

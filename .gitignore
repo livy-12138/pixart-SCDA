@@ -163,3 +163,7 @@ output/
 #cache for docker
 docker/cache/gradio
 docker/cache/huggingface
+# Local model weights / large checkpoints (never commit)
+models/
+*.safetensors
+gradio_cached_examples/

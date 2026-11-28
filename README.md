@@ -29,6 +29,69 @@
 This repo contains PyTorch model definitions, pre-trained weights and inference/sampling code for our paper exploring 
 Fast training diffusion models with transformers. You can find more visualizations on our [project page](https://pixart-alpha.github.io/).
 
+---
+
+## 🖥️ Interactive Gradio demo (TP-SCDA / radius-gated replacement)
+
+This fork adds a single-file Gradio app, [`app/app_compare.py`](app/app_compare.py), for **side-by-side,
+same-noise comparison** of the frozen PixArt-α baseline against the TP-SCDA token-pair branch with
+radially-graded, time-gated cross-attention replacement. It is a **debugging / visualization tool**, not
+a benchmark harness.
+
+### Quickstart
+
+```bash
+# 1. activate the prepared environment (torch + DTK, diffusers, spaCy model)
+source /path/to/pixart-dcu/activate.sh
+
+# 2. launch the app from the repository root
+cd /path/to/PixArt-alpha-attentiongate
+DEMO_PORT=15432 python app/app_compare.py
+# or: bash scripts/launch_gradio_demo.sh
+
+# 3. open http://127.0.0.1:15432
+#    On a remote node, map TCP 15432 through your platform (e.g. SothisAI
+#    "自定义服务/端口映射") and open the generated URL.
+```
+
+Expected weights (override with `PIXART_BASELINE_CKPT` / `PIXART_IMPROVED_CKPT`):
+
+- `output/pretrained_models/PixArt-XL-2-512x512-native-gate-init.pth`
+- `output/coco2017_token_pair_learnable_layers_nodistill/checkpoints/epoch_1_step_14786.pth`
+- T5 text encoder and VAE under `output/pretrained_models/` (or `models/PixArt-XL-2-512x512`)
+
+### What the page offers
+
+- **生成对比** — one click renders the baseline and the improved model from the **same seed and the same
+  initial noise**. Controls: style presets, sampler (DPM-Solver / SA-Solver), width/height (256–1024) with
+  optional resolution binning, negative prompt, steps, CFG, random seed.
+- **锚点模式** — three ways to place the radius-gating anchors:
+  - `链内锚点（现状）`: the original LCAR anchors computed from the model's own branch attention;
+  - `预计算控制图（探针）`: one probe pass at t≈550, anchors frozen into a fixed control field;
+  - `YOLO 框锚点（检测）` **(default)**: a cheap baseline draft is run through a COCO detector
+    (torchvision FasterRCNN-MobileNet), boxes are matched to prompt nouns, and each matched object gets
+    one anchor (box centre) and one radius (`0.5 × min(box_w, box_h)`, capped). Tokens without a box
+    (background / unmatched words) receive no intervention.
+- **时间门控** — the four windows of the paper's temporal sweep (`[0,0.25]`, `[0.25,0.5]`,
+  `[0.5,0.75]`, `[0.75,1]`) plus full-trajectory.
+- **逐词注意力热力图** — one row per word, left = baseline, right = improved; yellow circles mark the
+  intervention radius/anchors. A "dim outside" switch highlights the intervention region.
+- **历史结果** — browse the pre-computed multi-seed / multi-method evaluation images under `output/`
+  (60 result sets, grouped by prompt group, captioned with the corresponding prompt).
+
+### ⚠️ Disclaimer
+
+The demos are **visualization / debugging aids only**. Results depend heavily on the base model's own
+generation quality and attention quality. In our measurements the **attention probe and the YOLO box-anchor
+variants are not effective**: anchors can drift, radii can be far too large or too small, and results vary
+noticeably with seed/prompt. Please do **not** treat anything shown here as the final conclusion of the
+paper/method — the official numbers are the offline, paired evaluations in `results/` and `reports/`.
+
+**Future work.** The current anchors are produced at inference time by a frozen model. A more promising
+direction is to train the model on **annotated text-to-image datasets** (object boxes / attributes /
+relations), so that object–attribute binding and spatial localisation are learned by the model itself, and
+then re-evaluate whether this improves the anchor drift and attribute-mismatch problems shown here.
+
 <img src="asset/logo.png" width="10%" alt="" /> **PixArt-α Community**: Join our PixArt-α discord channels <a href="https://discord.gg/rde6eaE5Ta" style="text-decoration:none;">
 <img src="https://user-images.githubusercontent.com/25839884/218347213-c080267f-cbb6-443e-8532-8e1ed9a58ea9.png" width="3%" alt="" /></a> for discussions. Coders are welcome to contribute.
 

@@ -12,16 +12,15 @@ import uuid
 from diffusers import PixArtAlphaPipeline, Transformer2DModel
 from peft import PeftModel
 import torch
+from diffusion.utils.dcu_attention import configure_attention_backend
+
+configure_attention_backend()
 from typing import Tuple
 from datetime import datetime
 import argparse
 
-DESCRIPTION = """![Logo](https://raw.githubusercontent.com/PixArt-alpha/PixArt-alpha.github.io/master/static/images/pixart-lcm.png)
-        # PixArt-LCM 1024px
-        #### [PixArt-Alpha 1024px](https://github.com/PixArt-alpha/PixArt-alpha) is a transformer-based text-to-image diffusion system trained on text embeddings from T5. This demo uses the [PixArt-alpha/PixArt-LCM-XL-2-1024-MS](https://huggingface.co/PixArt-alpha/PixArt-LCM-XL-2-1024-MS) checkpoint.
-        #### [LCMs](https://github.com/luosiallen/latent-consistency-model) is a diffusion distillation method which predict PF-ODE's solution directly in latent space, achieving super fast inference with few steps.
-        #### English prompts ONLY; 提示词仅限英文
-        Don't want to queue? Try [OpenXLab](https://openxlab.org.cn/apps/detail/PixArt-alpha/PixArt-alpha) or [Google Colab Demo](https://colab.research.google.com/drive/1jZ5UZXk7tcpTfVwnX33dDuefNMcnW9ME?usp=sharing).
+DESCRIPTION = """# PixArt-LCM 1024
+        使用 PixArt-LCM-XL-2-1024-MS 的快速文本生成图像演示。LCM 默认使用少量采样步数；提示词请使用英文。
         """
 if not torch.cuda.is_available():
     DESCRIPTION += "\n<p>Running on CPU 🥶 This demo does not work on CPU.</p>"
@@ -32,6 +31,9 @@ MAX_IMAGE_SIZE = int(os.getenv("MAX_IMAGE_SIZE", "2048"))
 USE_TORCH_COMPILE = os.getenv("USE_TORCH_COMPILE", "0") == "1"
 ENABLE_CPU_OFFLOAD = os.getenv("ENABLE_CPU_OFFLOAD", "0") == "1"
 PORT = int(os.getenv("DEMO_PORT", "15432"))
+GRADIO_SHARE = os.getenv("GRADIO_SHARE", "1") == "1"
+GRADIO_DEBUG = os.getenv("GRADIO_DEBUG", "0") == "1"
+WEBP_QUALITY = int(os.getenv("WEBP_QUALITY", "85"))
 
 device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
@@ -145,11 +147,11 @@ if torch.cuda.is_available():
 
 
 def save_image(img):
-    unique_name = f'{str(uuid.uuid4())}.png'
+    unique_name = f'{str(uuid.uuid4())}.webp'
     save_path = os.path.join(f'output/online_demo_img/{datetime.now().date()}')
     os.makedirs(save_path, exist_ok=True)
     unique_name = os.path.join(save_path, unique_name)
-    img.save(unique_name)
+    img.save(unique_name, format="WEBP", quality=WEBP_QUALITY, method=4)
     return unique_name
 
 
@@ -173,7 +175,7 @@ def generate(
         progress=gr.Progress(track_tqdm=True),
 ):
     seed = int(randomize_seed_fn(seed, randomize_seed))
-    generator = torch.Generator().manual_seed(seed)
+    generator = torch.Generator(device=device).manual_seed(seed)
 
     if not use_negative_prompt:
         negative_prompt = None  # type: ignore
@@ -226,7 +228,7 @@ with gr.Blocks(css="scripts/style.css") as demo:
                 container=False,
             )
             run_button = gr.Button("Run", scale=0)
-        result = gr.Gallery(label="Result", columns=NUM_IMAGES_PER_PROMPT, show_label=False)
+        result = gr.Gallery(label="Generated images", columns=NUM_IMAGES_PER_PROMPT, show_label=False, format="webp")
     with gr.Accordion("Advanced options", open=False):
         with gr.Row():
             use_negative_prompt = gr.Checkbox(label="Use negative prompt", value=False, visible=True)
@@ -313,4 +315,6 @@ with gr.Blocks(css="scripts/style.css") as demo:
     )
 
 if __name__ == "__main__":
-    demo.queue(max_size=20).launch(server_name="0.0.0.0", server_port=PORT, debug=True)
+    demo.queue(max_size=20, default_concurrency_limit=1).launch(
+        server_name="0.0.0.0", server_port=PORT, share=GRADIO_SHARE, debug=GRADIO_DEBUG
+    )

@@ -27,6 +27,11 @@ from diffusion.data.builder import DATASETS
 from diffusion.data import ASPECT_RATIO_512, ASPECT_RATIO_1024
 
 
+def feature_stem(path):
+    """Match InternalData's flattened relative-path feature naming."""
+    return '_'.join(str(path).replace('\\', '/').rsplit('/', 1)) if '/' in str(path).replace('\\', '/') else Path(path).stem
+
+
 def get_closest_ratio(height: float, width: float, ratios: dict):
     aspect_ratio = height / width
     closest_ratio = min(ratios.keys(), key=lambda ratio: abs(float(ratio) - aspect_ratio))
@@ -130,7 +135,7 @@ def extract_caption_t5_job(item):
         if isinstance(caption, str):
             caption = [caption]
 
-        save_path = os.path.join(t5_save_dir, Path(item['path']).stem)
+        save_path = os.path.join(t5_save_dir, feature_stem(item['path']).rsplit('.', 1)[0])
         if os.path.exists(f"{save_path}.npz"):
             return
         try:
@@ -215,7 +220,7 @@ def extract_img_vae():
 
     os.umask(0o000)  # file permission: 666; dir permission: 777
     for image_name in tqdm(lines):
-        save_path = os.path.join(vae_save_dir, Path(image_name).stem)
+        save_path = os.path.join(vae_save_dir, feature_stem(image_name).rsplit('.', 1)[0])
         if os.path.exists(f"{save_path}.npy"):
             continue
         try:
@@ -284,7 +289,17 @@ def extract_img_vae_multiscale(bs=1):
     sampler = AspectRatioBatchSampler(sampler=RandomSampler(dataset), dataset=dataset, batch_size=bs, aspect_ratios=dataset.aspect_ratio, ratio_nums=dataset.ratio_nums)
 
     # create DataLoader
-    dataloader = DataLoader(dataset, batch_sampler=sampler, num_workers=13, pin_memory=True)
+    loader_options = {
+        'batch_sampler': sampler,
+        'num_workers': args.num_workers,
+        'pin_memory': True,
+    }
+    if args.num_workers > 0:
+        loader_options.update(
+            persistent_workers=True,
+            prefetch_factor=args.prefetch_factor,
+        )
+    dataloader = DataLoader(dataset, **loader_options)
     dataloader = accelerator.prepare(dataloader, )
 
     inference(vae, dataloader, signature=signature, work_dir=work_dir)
@@ -299,6 +314,10 @@ def get_args():
     parser.add_argument("--img_size", default=512, type=int, help="image scale for multi-scale feature extraction")
     parser.add_argument('--start_index', default=0, type=int)
     parser.add_argument('--end_index', default=1000000, type=int)
+    parser.add_argument('--num_workers', default=13, type=int,
+                        help='DataLoader workers for image feature extraction')
+    parser.add_argument('--prefetch_factor', default=4, type=int,
+                        help='Batches prefetched per worker')
     
     parser.add_argument('--json_path', type=str)
     parser.add_argument('--t5_save_root', default='data/data_toy/caption_feature_wmask', type=str)

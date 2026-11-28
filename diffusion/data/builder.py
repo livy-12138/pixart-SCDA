@@ -1,7 +1,11 @@
 import os
 import time
 
-from mmcv import Registry, build_from_cfg
+try:
+    from mmcv import Registry, build_from_cfg
+except ImportError:
+    from mmengine import Registry
+    from mmengine.registry import build_from_cfg
 from torch.utils.data import DataLoader
 
 from diffusion.data.transforms import get_transform
@@ -38,20 +42,30 @@ def build_dataset(cfg, resolution=224, **kwargs):
 
 
 def build_dataloader(dataset, batch_size=256, num_workers=4, shuffle=True, **kwargs):
+    # Keep worker processes and prefetched batches alive between epochs.  These
+    # settings only affect host-side input throughput, not dataset semantics.
+    loader_kwargs = {
+        'num_workers': num_workers,
+        'pin_memory': True,
+    }
+    persistent_workers = kwargs.pop('persistent_workers', num_workers > 0)
+    prefetch_factor = kwargs.pop('prefetch_factor', None)
+    if num_workers > 0:
+        loader_kwargs['persistent_workers'] = persistent_workers
+        if prefetch_factor is not None:
+            loader_kwargs['prefetch_factor'] = prefetch_factor
     return (
         DataLoader(
             dataset,
             batch_sampler=kwargs['batch_sampler'],
-            num_workers=num_workers,
-            pin_memory=True,
+            **loader_kwargs,
         )
         if 'batch_sampler' in kwargs
         else DataLoader(
             dataset,
             batch_size=batch_size,
             shuffle=shuffle,
-            num_workers=num_workers,
-            pin_memory=True,
+            **loader_kwargs,
             **kwargs
         )
     )

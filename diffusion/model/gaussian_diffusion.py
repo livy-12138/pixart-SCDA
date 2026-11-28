@@ -711,7 +711,8 @@ class GaussianDiffusion:
         output = th.where((t == 0), decoder_nll, kl)
         return {"output": output, "pred_xstart": out["pred_xstart"]}
 
-    def training_losses(self, model, x_start, timestep, model_kwargs=None, noise=None, skip_noise=False):
+    def training_losses(self, model, x_start, timestep, model_kwargs=None, noise=None,
+                        skip_noise=False, return_model_output=False):
         """
         Compute training losses for a single timestep.
         :param model: the model to evaluate loss on.
@@ -817,6 +818,11 @@ class GaussianDiffusion:
         else:
             raise NotImplementedError(self.loss_type)
 
+        # Optional raw prediction for teacher/student distillation. Existing
+        # callers keep the original return structure by default.
+        if return_model_output and self.loss_type in [LossType.MSE, LossType.RESCALED_MSE]:
+            terms['_model_output'] = output
+            terms['_x_t'] = x_t
         return terms
 
     def training_losses_diffusers(self, model, x_start, timestep, model_kwargs=None, noise=None, skip_noise=False):

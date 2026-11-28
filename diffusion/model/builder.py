@@ -1,4 +1,5 @@
-from mmcv import Registry
+#from mmcv import Registry
+from mmengine import Registry
 
 from diffusion.model.utils import set_grad_checkpoint
 

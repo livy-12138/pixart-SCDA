@@ -16,11 +16,11 @@ class T5Embedder:
     bad_punct_regex = re.compile(r'['+'#®•©™&@·º½¾¿¡§~'+'\)'+'\('+'\]'+'\['+'\}'+'\{'+'\|'+'\\'+'\/'+'\*' + r']{1,}')  # noqa
 
     def __init__(self, device, dir_or_name='t5-v1_1-xxl', *, local_cache=False, cache_dir=None, hf_token=None, use_text_preprocessing=True,
-                 t5_model_kwargs=None, torch_dtype=None, use_offload_folder=None, model_max_length=120):
+             t5_model_kwargs=None, torch_dtype=None, use_offload_folder=None, model_max_length=120, local_files_only=False, tokenizer_path=None):
         self.device = torch.device(device)
         self.torch_dtype = torch_dtype or torch.bfloat16
         if t5_model_kwargs is None:
-            t5_model_kwargs = {'low_cpu_mem_usage': True, 'torch_dtype': self.torch_dtype}
+            t5_model_kwargs = {'low_cpu_mem_usage': True, 'torch_dtype': self.torch_dtype, 'use_safetensors': True}
             if use_offload_folder is not None:
                 t5_model_kwargs['offload_folder'] = use_offload_folder
                 t5_model_kwargs['device_map'] = {
@@ -60,8 +60,18 @@ class T5Embedder:
         self.hf_token = hf_token
         self.cache_dir = cache_dir or os.path.expanduser('~/.cache/IF_')
         self.dir_or_name = dir_or_name
+        _tokenizer_path_arg = tokenizer_path
         tokenizer_path, path = dir_or_name, dir_or_name
-        if local_cache:
+        if local_files_only:
+            tokenizer_path = _tokenizer_path_arg if _tokenizer_path_arg else dir_or_name
+            path = dir_or_name
+            # Check if fp16 index file exists and use it
+            fp16_index = os.path.join(dir_or_name, 'model.safetensors.index.fp16.json')
+            if os.path.exists(fp16_index):
+                print(f"Using fp16 index: {fp16_index}")
+            print(f"Loading T5 from local path: {dir_or_name}")
+            print(f"Loading tokenizer from: {tokenizer_path}")
+        elif local_cache:
             cache_dir = os.path.join(self.cache_dir, dir_or_name)
             tokenizer_path, path = cache_dir, cache_dir
         elif dir_or_name in self.available_models:
@@ -83,8 +93,8 @@ class T5Embedder:
             tokenizer_path = cache_dir
 
         print(tokenizer_path)
-        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
-        self.model = T5EncoderModel.from_pretrained(path, **t5_model_kwargs).eval()
+        self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_path, local_files_only=local_files_only)
+        self.model = T5EncoderModel.from_pretrained(path, local_files_only=local_files_only, **t5_model_kwargs).eval()
         self.model_max_length = model_max_length
 
     def get_text_embeddings(self, texts):

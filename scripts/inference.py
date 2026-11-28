@@ -140,14 +140,14 @@ if __name__ == '__main__':
 
     # only support fixed latent size currently
     latent_size = args.image_size // 8
-    lewei_scale = {512: 1, 1024: 2}     # trick for positional embedding interpolation
+    lewei_scale = {256: 0.5, 512: 1, 1024: 2}     # trick for positional embedding interpolation
     sample_steps_dict = {'iddpm': 100, 'dpm-solver': 20, 'sa-solver': 25}
     sample_steps = args.step if args.step != -1 else sample_steps_dict[args.sampling_algo]
-    weight_dtype = torch.float16
+    weight_dtype = torch.float16 if device == 'cuda' else torch.float32
     print(f"Inference with {weight_dtype}")
 
     # model setting
-    if args.image_size == 512:
+    if args.image_size in (256, 512):
         model = PixArt_XL_2(input_size=latent_size, lewei_scale=lewei_scale[args.image_size]).to(device)
     else:
         model = PixArtMS_XL_2(input_size=latent_size, lewei_scale=lewei_scale[args.image_size]).to(device)
@@ -160,7 +160,7 @@ if __name__ == '__main__':
     print('Unexpected keys', unexpected)
     model.eval()
     model.to(weight_dtype)
-    base_ratios = eval(f'ASPECT_RATIO_{args.image_size}_TEST')
+    base_ratios = eval(f'ASPECT_RATIO_{args.image_size}_TEST') if args.image_size != 256 else ASPECT_RATIO_512_TEST
 
     vae = AutoencoderKL.from_pretrained(args.tokenizer_path).to(device)
     t5 = T5Embedder(device="cuda", local_cache=True, cache_dir=args.t5_path, torch_dtype=torch.float)
